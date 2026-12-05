@@ -533,7 +533,7 @@ export default function Room() {
               </button>
               {myRole === "p1" && (
                 <button className="btn download-btn" onClick={retakeStrip}>
-                  <i className="fi fi-sr-rotate-right" /> Retake
+                  <i class="fi fi-br-rotate-right"></i> Retake
                 </button>
               )}
             </div>
