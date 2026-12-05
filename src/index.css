@@ -717,8 +717,6 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .printer.printing { animation: none; }
-  .strip-print { animation: none; transform: translateY(11px); }
-  .strip-print.dropped { animation: none; transform: translateY(30px); }
 }
 
 @media (max-width: 640px) {
