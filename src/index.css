@@ -695,6 +695,23 @@ body {
   pointer-events: auto;
 }
 
+.capture-area { flex-direction: column; }
+
+.snap-btn {
+  flex-direction: row;
+  gap: 10px;
+  padding: 14px 44px;
+  font-size: 16px;
+}
+
+.snap-btn i { font-size: 20px; }
+
+.printer-logo {
+  height: 34px;
+  width: auto;
+  object-fit: contain;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .printer.printing { animation: none; }
   .strip-print { animation: none; transform: translateY(11px); }

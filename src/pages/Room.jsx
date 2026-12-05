@@ -4,6 +4,7 @@ import { doc, onSnapshot, updateDoc, arrayUnion } from "firebase/firestore";
 import { db } from "../firebase.js";
 import StepHeader from "../components/StepHeader.jsx";
 import { composeStrip, BG_PRESETS, BG_COLORS } from "../lib/strip.js";
+import logo from "../assets/snaplet.png";
 
 const ROUNDS = 4;
 const COUNTDOWN_SECONDS = 3;
@@ -553,10 +554,7 @@ export default function Room() {
             <div className={`printer ${printed ? "" : "printing"}`}>
               <div className="printer-top">
                 <span className="printer-brand">Snaplet</span>
-                <span className="printer-status">
-                  <span className={`printer-light ${printed ? "ready" : ""}`} />
-                  {printed ? "Ready" : "Printing..."}
-                </span>
+                <img src={logo} alt="Snaplet" className="printer-logo" />
               </div>
               <div className="printer-lip">
                 <div className="printer-slot" />
