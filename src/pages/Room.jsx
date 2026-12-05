@@ -10,7 +10,14 @@ import {
 } from "firebase/firestore";
 import { db } from "../firebase.js";
 import StepHeader from "../components/StepHeader.jsx";
-import { composeStrip, BG_PRESETS, BG_COLORS } from "../lib/strip.js";
+import {
+  composeStrip,
+  BG_PRESETS,
+  BG_COLORS,
+  DESIGN_PRESETS,
+  makeSwatch,
+  getDesignLabel,
+} from "../lib/strip.js";
 
 const ROUNDS = 4;
 const COUNTDOWN_SECONDS = 3;
@@ -32,6 +39,8 @@ export default function Room() {
   const [myName, setMyName] = useState("");
   const [finalStrip, setFinalStrip] = useState(null);
   const [printed, setPrinted] = useState(false);
+
+  const [stylePreview, setStylePreview] = useState(null);
 
   const [countdown, setCountdown] = useState(null);
   const [capturing, setCapturing] = useState(false);
@@ -207,6 +216,13 @@ export default function Room() {
 
   const myShots = room?.shots?.[myRole]?.length || 0;
 
+  function cellBgStyle(key) {
+    if (!key) return undefined;
+    if (BG_COLORS[key]) return { background: BG_COLORS[key] };
+    const url = makeSwatch(key, 300);
+    return url ? { backgroundImage: `url(${url})`, backgroundSize: "cover" } : undefined;
+  }
+
   useEffect(() => {
     if (!amIActive) {
       streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -344,6 +360,27 @@ export default function Room() {
     const t = setTimeout(() => setPrinted(true), PRINT_MS + 1000);
     return () => clearTimeout(t);
   }, [finalStrip]);
+
+  useEffect(() => {
+    if (room?.phase !== "style") {
+      setStylePreview(null);
+      return;
+    }
+    let cancelled = false;
+    composeStrip({
+      shotsP1: [],
+      shotsP2: [],
+      background: room.background,
+      dateLabel: new Date().toLocaleDateString("en-GB"),
+      placeholders: true,
+      scale: 0.6,
+    }).then((url) => {
+      if (!cancelled) setStylePreview(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [room?.phase, room?.background]);
 
   function saveName() {
     updateDoc(roomRef, { [`names.${myRole}`]: myName }).catch(() => {});
@@ -558,11 +595,27 @@ export default function Room() {
             <h1>
               Pick the <span className="accent">look</span> of your strip
             </h1>
-            <p>Choose a background for your strip. Both of you will see the same one.</p>
+            {myRole === "p1" ? (
+              <p>Choose a background for your strip. Both of you will see the same one.</p>
+            ) : (
+              <p>
+                {room.names?.p1 || "Your partner"} is choosing a background for your strip.
+                You'll both see the same one.
+              </p>
+            )}
           </div>
-          <div className="card style-card" style={{ maxWidth: 560, margin: "0 auto" }}>
-            <p style={{ marginBottom: 10, fontWeight: 600 }}>Background</p>
-            <div className="swatches">
+          {stylePreview && (
+            <img
+              src={stylePreview}
+              alt="Strip preview"
+              className="strip-preview"
+              style={{ display: "block", margin: "0 auto 20px" }}
+            />
+          )}
+
+          <div className="card style-card" style={{ maxWidth: 720, margin: "0 auto" }}>
+            <p style={{ marginBottom: 10, fontWeight: 600 }}>Colors</p>
+            <div className={`swatches ${myRole !== "p1" ? "readonly" : ""}`}>
               {BG_PRESETS.map((key) => (
                 <div
                   key={key}
@@ -572,6 +625,23 @@ export default function Room() {
                 />
               ))}
             </div>
+
+            <p style={{ margin: "16px 0 10px", fontWeight: 600 }}>Designs</p>
+            <div className={`swatches ${myRole !== "p1" ? "readonly" : ""}`}>
+              {DESIGN_PRESETS.map((key) => (
+                <div
+                  key={key}
+                  className={`swatch design-swatch ${room.background === key ? "selected" : ""}`}
+                  title={getDesignLabel(key)}
+                  style={{
+                    backgroundImage: `url(${makeSwatch(key)})`,
+                    backgroundSize: "cover",
+                  }}
+                  onClick={() => myRole === "p1" && updateDoc(roomRef, { background: key })}
+                />
+              ))}
+            </div>
+
             <div className="style-action">
               {myRole === "p1" ? (
                 <button className="btn primary" onClick={goToCapture}>
@@ -595,6 +665,10 @@ export default function Room() {
                 <>
                   Strike a <span className="accent">pose!</span>
                 </>
+              ) : myShots >= ROUNDS ? (
+                <>
+                  You're <span className="accent">all done!</span>
+                </>
               ) : (
                 <>
                   Get ready for <span className="accent">your turn</span>
@@ -602,7 +676,11 @@ export default function Room() {
               )}
             </h1>
             {!amIActive && activeRole && (
-              <p>{room.names?.[activeRole] || "Your partner"} is taking their photos...</p>
+              <p>
+                {myShots >= ROUNDS
+                  ? `Nice work! Waiting for ${room.names?.[activeRole] || "your partner"} to finish up...`
+                  : `${room.names?.[activeRole] || "Your partner"} is taking their photos...`}
+              </p>
             )}
           </div>
 
@@ -615,7 +693,10 @@ export default function Room() {
                 const p2IsLive = amIActive && myRole === "p2" && i === p2Shots;
                 return (
                   <div className="mini-strip-row" key={i}>
-                    <div className={`mini-cell ${p1Filled ? "filled" : ""} ${p1IsLive ? "live" : ""}`}>
+                    <div
+                      className={`mini-cell ${p1Filled ? "filled" : ""} ${p1IsLive ? "live" : ""}`}
+                      style={!p1Filled && !p1IsLive ? cellBgStyle(room.background) : undefined}
+                    >
                       {p1Filled && <img src={room.shots.p1[i]} alt="" />}
                       {p1IsLive && (
                         <>
@@ -626,7 +707,10 @@ export default function Room() {
                         </>
                       )}
                     </div>
-                    <div className={`mini-cell ${p2Filled ? "filled" : ""} ${p2IsLive ? "live" : ""}`}>
+                    <div
+                      className={`mini-cell ${p2Filled ? "filled" : ""} ${p2IsLive ? "live" : ""}`}
+                      style={!p2Filled && !p2IsLive ? cellBgStyle(room.background) : undefined}
+                    >
                       {p2Filled && <img src={room.shots.p2[i]} alt="" />}
                       {p2IsLive && (
                         <>

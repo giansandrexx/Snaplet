@@ -1,17 +1,29 @@
-const BG_COLORS = {
-  cream: "#f3f3ee",
-  pink: "#ffd6e0",
-  mint: "#d7f5ec",
-  sun: "#fff2c7",
-  night: "#1d1d24",
-  peach: "#ffd9c2",
-  lavender: "#e6dcff",
-  sky: "#cfe8ff",
-  lime: "#e4f5b9",
-  coral: "#ff9f9f",
-  ocean: "#4da3ff",
-  grape: "#7b5cff",
-};
+function hslToHex(h, s, l) {
+  s /= 100;
+  l /= 100;
+  const k = (n) => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  const toHex = (x) => Math.round(255 * x).toString(16).padStart(2, "0");
+  return `#${toHex(f(0))}${toHex(f(8))}${toHex(f(4))}`;
+}
+
+const COLOR_NAMES = [
+  "Cream", "Blush", "Mint", "Butter", "Peach", "Lilac", "Sky", "Lime", "Coral", "Ocean",
+  "Grape", "Gold", "Slate", "Rose", "Seafoam", "Apricot", "Periwinkle", "Powder", "Honeydew", "Flamingo",
+  "Mocha", "Fern", "Carmine", "Teal", "Plum", "Amber", "Ash", "Petal", "Aqua", "Tangerine",
+  "Orchid", "Steel", "Lemon", "Cherry", "Jade", "Denim", "Sand", "Berry", "Spruce", "Marigold",
+  "Wine", "Cobalt", "Clay", "Pistachio", "Rust", "Indigo", "Papaya", "Moss", "Garnet", "Night",
+];
+const BG_COLORS = {};
+for (let i = 0; i < 50; i++) {
+  const hue = (i * 137.508) % 360; // golden-angle spacing for even, non-repeating hues
+  const pastel = i % 2 === 0;
+  const hex = i === 49
+    ? "#1d1d24"
+    : hslToHex(hue, pastel ? 62 : 72, pastel ? 86 : 58);
+  BG_COLORS[`c${String(i + 1).padStart(2, "0")}_${COLOR_NAMES[i].toLowerCase()}`] = hex;
+}
 
 const LAYOUT = {
   colW: 360,
@@ -348,6 +360,22 @@ const DESIGNS = {
     palette: [],
     density: 0,
   },
+  d_rainbow: {
+    label: "Rainbow",
+    base: "#fef6e4",
+    pattern: stripesPattern("#ffd23f", 18, 50),
+    shapes: ["star", "heart", "sparkle"],
+    palette: ["#ff4d6d", "#ffd23f", "#4da3ff", "#19c3a3", "#7b5cff"],
+    density: 1.1,
+  },
+  d_bubbles: {
+    label: "Bubbles",
+    base: "#eaf7ff",
+    pattern: dotsPattern("rgba(255,255,255,0.7)", 5, 40),
+    shapes: ["cloud", "sparkle"],
+    palette: ["#ffffff", "#cdeeff", "#9fd8ff"],
+    density: 0.8,
+  },
   d_confetti: {
     label: "Confetti",
     base: "#fffaf0",
@@ -358,6 +386,65 @@ const DESIGNS = {
     size: 0.9,
   },
 };
+
+/* programmatically fill out the rest of the set to 50 modern designs,
+   cycling through pattern types, shape sets and generated color stories */
+const DESIGN_ADJ = [
+  "Modern", "Pastel", "Neon", "Retro", "Dreamy", "Bold", "Soft", "Vivid", "Chic", "Breezy",
+  "Cozy", "Mellow", "Electric", "Sunny", "Misty", "Golden", "Frosty", "Velvet", "Citrus", "Minimal",
+  "Urban", "Pop", "Festival", "Lush", "Crisp", "Nordic", "Tropical", "Studio", "Pastel+", "Afterglow",
+  "Dusk", "Daybreak", "Paper", "Clay", "Ink", "Glow", "Signal", "Prism", "Mono", "Twilight",
+];
+const DESIGN_NOUN = [
+  "Bloom", "Pop", "Wave", "Glow", "Spark", "Drip", "Fizz", "Bliss", "Haze", "Dream",
+  "Burst", "Trail", "Swirl", "Flux", "Glaze", "Pulse", "Drift", "Charm", "Flicker", "Luxe",
+];
+const DESIGN_PATTERNS = [
+  (c) => dotsPattern(c, 3, 32),
+  (c) => dotsPattern(c, 4, 44),
+  (c) => stripesPattern(c, 16, 48),
+  (c) => checkerPattern(c, 36),
+  (colors) => polkaPattern(colors, 6, 42),
+  () => null,
+];
+const DESIGN_SHAPE_SETS = [
+  ["heart"],
+  ["star", "sparkle"],
+  ["flower"],
+  ["cloud"],
+  ["smile"],
+  ["confetti"],
+  ["sparkle"],
+  ["heart", "star"],
+];
+
+const curatedCount = Object.keys(DESIGNS).length;
+for (let i = 0; i < 50 - curatedCount; i++) {
+  const hue = (i * 97.3) % 360;
+  const base = hslToHex(hue, 55, 92);
+  const vivid1 = hslToHex(hue, 75, 60);
+  const vivid2 = hslToHex((hue + 150) % 360, 70, 62);
+  const vivid3 = hslToHex((hue + 260) % 360, 65, 66);
+
+  const patternIdx = i % DESIGN_PATTERNS.length;
+  const patternMaker = DESIGN_PATTERNS[patternIdx];
+  const pattern =
+    patternIdx === 4
+      ? patternMaker([vivid1, vivid2, vivid3, base])
+      : patternMaker("rgba(255,255,255,0.6)");
+
+  const shapes = DESIGN_SHAPE_SETS[i % DESIGN_SHAPE_SETS.length];
+  const label = `${DESIGN_ADJ[i % DESIGN_ADJ.length]} ${DESIGN_NOUN[(i * 7) % DESIGN_NOUN.length]}`;
+
+  DESIGNS[`d_gen_${String(i + 1).padStart(2, "0")}`] = {
+    label,
+    base,
+    pattern,
+    shapes,
+    palette: [vivid1, vivid2, vivid3],
+    density: 0.6 + (i % 5) * 0.2,
+  };
+}
 
 /* sticker spots around the photos: gaps between rows + side margins */
 function stripSpots(W, H, rng, mult) {
