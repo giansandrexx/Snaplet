@@ -18,8 +18,17 @@ import {
   makeSwatch,
   getDesignLabel,
 } from "../lib/strip.js";
+import { FILTERS, detectFaceLandmarks, drawFaceFilter } from "../lib/faceFilters.js";
 
 const ROUNDS = 4;
+const STRIP = (() => {
+  const colW = 360, pad = 20, gapX = 6, rowH = 300, headerH = 20, footerH = 70, rows = 4;
+  return {
+    colW, pad, gapX, rowH, headerH,
+    W: colW * 2 + pad * 2 + gapX,
+    H: headerH + rows * rowH + pad * (rows + 1) + footerH,
+  };
+})();
 const COUNTDOWN_SECONDS = 3;
 const MIN_JOINING_MS = 6000;
 const PRINT_MS = 4200;
@@ -41,11 +50,16 @@ export default function Room() {
   const [printed, setPrinted] = useState(false);
 
   const [stylePreview, setStylePreview] = useState(null);
+  const [captureBg, setCaptureBg] = useState(null);
 
   const [countdown, setCountdown] = useState(null);
   const [capturing, setCapturing] = useState(false);
   const [camError, setCamError] = useState(false);
   const [flash, setFlash] = useState(false);
+  const [activeFilter, setActiveFilter] = useState("none");
+  const overlayCanvasRef = useRef(null);
+  const faceLandmarksRef = useRef(null);
+  const filterLoopRef = useRef(null);
 
   const videoRef = useRef(null);
   const attachVideo = useCallback((node) => {
@@ -258,6 +272,41 @@ export default function Room() {
     };
   }, [amIActive]);
 
+  useEffect(() => {
+    if (!amIActive || activeFilter === "none") {
+      faceLandmarksRef.current = null;
+      const ctx = overlayCanvasRef.current?.getContext("2d");
+      if (ctx) ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      return;
+    }
+    let cancelled = false;
+
+    async function tick() {
+      if (cancelled) return;
+      const video = videoRef.current;
+      const canvas = overlayCanvasRef.current;
+      if (video && video.videoWidth && canvas) {
+        const landmarks = await detectFaceLandmarks(video);
+        if (cancelled) return;
+        faceLandmarksRef.current = landmarks;
+        const ctx = canvas.getContext("2d");
+        canvas.width = 480;
+        canvas.height = 400;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (landmarks) {
+          drawFaceFilter(ctx, landmarks, activeFilter, video.videoWidth, video.videoHeight, canvas.width, canvas.height);
+        }
+      }
+      filterLoopRef.current = requestAnimationFrame(tick);
+    }
+    filterLoopRef.current = requestAnimationFrame(tick);
+
+    return () => {
+      cancelled = true;
+      if (filterLoopRef.current) cancelAnimationFrame(filterLoopRef.current);
+    };
+  }, [amIActive, activeFilter]);
+
   const takeSnapshot = useCallback(() => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
@@ -285,9 +334,12 @@ export default function Room() {
     ctx.translate(w, 0);
     ctx.scale(-1, 1);
     ctx.drawImage(video, sx, sy, sw, sh, 0, 0, w, h);
+    if (activeFilter !== "none" && faceLandmarksRef.current) {
+      drawFaceFilter(ctx, faceLandmarksRef.current, activeFilter, video.videoWidth, video.videoHeight, w, h);
+    }
     ctx.restore();
     return canvas.toDataURL("image/jpeg", 0.6);
-  }, []);
+  }, [activeFilter]);
 
   function startCapture() {
     if (capturing || countdown != null) return;
@@ -381,6 +433,28 @@ export default function Room() {
       cancelled = true;
     };
   }, [room?.phase, room?.background]);
+
+  const captureKey = `${room?.background}|${room?.shots?.p1?.length || 0}|${room?.shots?.p2?.length || 0}`;
+  useEffect(() => {
+    if (room?.phase !== "capture") {
+      setCaptureBg(null);
+      return;
+    }
+    let cancelled = false;
+    composeStrip({
+      shotsP1: room.shots?.p1,
+      shotsP2: room.shots?.p2,
+      background: room.background,
+      dateLabel: new Date().toLocaleDateString("en-GB"),
+      placeholders: true,
+      scale: 0.7,
+    }).then((url) => {
+      if (!cancelled) setCaptureBg(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [room?.phase, captureKey]);
 
   function saveName() {
     updateDoc(roomRef, { [`names.${myRole}`]: myName }).catch(() => {});
@@ -685,49 +759,51 @@ export default function Room() {
           </div>
 
           <div className="capture-area">
-            <div className="mini-strip">
-              {Array.from({ length: ROUNDS }).map((_, i) => {
-                const p1Filled = room.shots?.p1?.[i];
-                const p2Filled = room.shots?.p2?.[i];
-                const p1IsLive = amIActive && myRole === "p1" && i === p1Shots;
-                const p2IsLive = amIActive && myRole === "p2" && i === p2Shots;
-                return (
-                  <div className="mini-strip-row" key={i}>
-                    <div
-                      className={`mini-cell ${p1Filled ? "filled" : ""} ${p1IsLive ? "live" : ""}`}
-                      style={!p1Filled && !p1IsLive ? cellBgStyle(room.background) : undefined}
-                    >
-                      {p1Filled && <img src={room.shots.p1[i]} alt="" />}
-                      {p1IsLive && (
-                        <>
-                          <video ref={attachVideo} autoPlay playsInline muted />
-                          {camError && <div className="camera-msg small">Camera blocked</div>}
-                          {countdown && <div className="countdown-overlay">{countdown}</div>}
-                          {flash && <div className="flash-overlay" />}
-                        </>
-                      )}
-                    </div>
-                    <div
-                      className={`mini-cell ${p2Filled ? "filled" : ""} ${p2IsLive ? "live" : ""}`}
-                      style={!p2Filled && !p2IsLive ? cellBgStyle(room.background) : undefined}
-                    >
-                      {p2Filled && <img src={room.shots.p2[i]} alt="" />}
-                      {p2IsLive && (
-                        <>
-                          <video ref={attachVideo} autoPlay playsInline muted />
-                          {camError && <div className="camera-msg small">Camera blocked</div>}
-                          {countdown && <div className="countdown-overlay">{countdown}</div>}
-                          {flash && <div className="flash-overlay" />}
-                        </>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+            <div
+              className="mini-strip"
+              style={
+                captureBg
+                  ? { backgroundImage: `url(${captureBg})`, backgroundSize: "100% 100%" }
+                  : cellBgStyle(room.background)
+              }
+            >
+              {amIActive && myShots < ROUNDS && (
+                <div
+                  className="mini-cell live"
+                  style={{
+                    left: `${((STRIP.pad + (myRole === "p2" ? STRIP.colW + STRIP.gapX : 0)) / STRIP.W) * 100}%`,
+                    top: `${((STRIP.headerH + STRIP.pad + myShots * (STRIP.rowH + STRIP.pad)) / STRIP.H) * 100}%`,
+                    width: `${(STRIP.colW / STRIP.W) * 100}%`,
+                    height: `${(STRIP.rowH / STRIP.H) * 100}%`,
+                  }}
+                >
+                  <video ref={attachVideo} autoPlay playsInline muted />
+                  <canvas ref={overlayCanvasRef} className="filter-canvas" />
+                  {camError && <div className="camera-msg small">Camera blocked</div>}
+                  {countdown && <div className="countdown-overlay">{countdown}</div>}
+                  {flash && <div className="flash-overlay" />}
+                </div>
+              )}
             </div>
 
             {amIActive && (
               <div className="capture-side">
+                <div className="card filter-card">
+                  <p className="filter-card-title">Filters</p>
+                  <div className="filter-picker">
+                    {FILTERS.map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        className={`filter-chip ${activeFilter === f.id ? "selected" : ""}`}
+                        title={f.label}
+                        onClick={() => setActiveFilter(f.id)}
+                      >
+                        {f.icon ? <img src={f.icon} alt={f.label} /> : f.emoji}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <button
                   className="btn snap-btn"
                   disabled={capturing || countdown != null}
@@ -797,7 +873,7 @@ export default function Room() {
                 </button>
                 {myRole === "p1" && (
                   <button className="btn download-btn" onClick={retakeStrip}>
-                    <i className="fi fi-sr-rotate-right" /> Retake
+                    <i className="fi fi-br-rotate-right" /> Retake
                   </button>
                 )}
               </div>

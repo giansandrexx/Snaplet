@@ -17,7 +17,7 @@ const COLOR_NAMES = [
 ];
 const BG_COLORS = {};
 for (let i = 0; i < 50; i++) {
-  const hue = (i * 137.508) % 360; // golden-angle spacing for even, non-repeating hues
+  const hue = (i * 137.508) % 360
   const pastel = i % 2 === 0;
   const hex = i === 49
     ? "#1d1d24"
@@ -532,9 +532,10 @@ export async function composeStrip({
   dateLabel,
   placeholders = false,
   scale = 1,
+  single = false,
 }) {
   const { colW, pad, gapX, rowH, headerH, footerH, rows } = LAYOUT;
-  const W = colW * 2 + pad * 2 + gapX;
+  const W = single ? colW + pad * 2 : colW * 2 + pad * 2 + gapX;
   const H = headerH + rows * rowH + pad * (rows + 1) + footerH;
 
   const canvas = document.createElement("canvas");
@@ -585,7 +586,7 @@ export async function composeStrip({
   for (let r = 0; r < rows; r++) {
     const y = headerH + pad + r * (rowH + pad);
     await drawCell(p1[r], pad, y);
-    await drawCell(p2[r], pad + colW + gapX, y);
+    if (!single) await drawCell(p2[r], pad + colW + gapX, y);
   }
 
   if (design && !customDrawn) {

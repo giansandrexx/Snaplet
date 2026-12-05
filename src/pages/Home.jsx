@@ -9,6 +9,10 @@ export default function Home() {
     navigate("/creating");
   }
 
+  function startSolo() {
+    navigate("/solo");
+  }
+
   function joinDuo() {
     const code = joinCode.trim().toUpperCase();
     if (!code) return;
@@ -53,6 +57,19 @@ export default function Home() {
       </div>
 
       <div className="card-grid">
+        <div
+          className="card booth-card clickable"
+          onClick={startSolo}
+          role="button"
+          tabIndex={0}
+        >
+          <div className="icon-sq" style={{ background: "var(--blue)" }}>
+            <i className="fi fi-sr-user" />
+          </div>
+          <h3>Solo</h3>
+          <p>Photo booth for one. Pick a design and filter, snap, and download.</p>
+        </div>
+
         <div
           className="card booth-card clickable"
           onClick={startDuo}
