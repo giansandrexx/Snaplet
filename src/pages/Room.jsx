@@ -16,8 +16,8 @@ const ROUNDS = 4;
 const COUNTDOWN_SECONDS = 3;
 const MIN_JOINING_MS = 6000;
 const PRINT_MS = 4200;
-const HEARTBEAT_MS = 5000; // "I'm still here" ping
-const DISCONNECT_MS = 20000; // no ping for this long = disconnected (refresh is safe)
+const HEARTBEAT_MS = 5000;
+const DISCONNECT_MS = 20000;
 
 export default function Room() {
   const { roomId } = useParams();
@@ -184,7 +184,7 @@ export default function Room() {
     if (left && !prevLeftRef.current) {
       prevLeftRef.current = true;
       if (myRole === "p1") {
-        showNotice(`${room.names?.p2 || "Partner"} disconnected`, "fi-sr-info", 3500, true);
+        showNotice(`${room.names?.p2 || "Partner"} Disconnected`, "fi-sr-info", 3500, true);
       } else {
         leavingRef.current = true;
         showNotice("The host left the room", "fi-sr-info", 2200, true);
