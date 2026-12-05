@@ -563,6 +563,144 @@ body {
   to   { opacity: 1; transform: translate(-50%, 0); }
 }
 
+.printer-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: fadeUp 0.5s cubic-bezier(.2,.8,.2,1) backwards;
+}
+
+.printer {
+  position: relative;
+  z-index: 3;
+  width: min(340px, 92vw);
+  background: var(--ink);
+  border-radius: 22px 22px 16px 16px;
+  padding: 16px 20px 0;
+  box-shadow: 6px 6px 0 rgba(21, 21, 26, 0.25);
+}
+
+.printer.printing { animation: printerShake 0.18s linear infinite; }
+
+@keyframes printerShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-1px); }
+  75% { transform: translateX(1px); }
+}
+
+.printer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.printer-brand {
+  font-family: "Caveat", cursive;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--pink);
+}
+
+.printer-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.printer-light {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--yellow);
+  animation: lightBlink 0.6s infinite;
+}
+
+.printer-light.ready { background: var(--teal); animation: none; }
+
+@keyframes lightBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+.printer-lip {
+  margin: 14px -20px 0;
+  height: 22px;
+  background: #2a2a33;
+  border-radius: 0 0 16px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.printer-slot {
+  width: calc(100% - 40px);
+  height: 8px;
+  border-radius: 999px;
+  background: #000;
+}
+
+.strip-viewport {
+  position: relative;
+  z-index: 1;
+  width: 260px;
+  max-width: 80vw;
+  margin-top: -11px;
+  padding-bottom: 40px;
+  overflow: hidden;
+}
+
+.strip-viewport.printed { overflow: visible; }
+
+.strip-print {
+  display: block;
+  width: 100%;
+  transform-origin: 50% 0;
+  transform: translateY(-100%);
+  border-radius: 4px;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.2);
+  animation: feedOut 4.2s steps(18, end) forwards;
+}
+
+.strip-print.dropped {
+  animation: dropSettle 0.8s cubic-bezier(.2,.8,.2,1) forwards;
+}
+
+@keyframes feedOut {
+  from { transform: translateY(-100%); }
+  to   { transform: translateY(11px); }
+}
+
+@keyframes dropSettle {
+  0%   { transform: translateY(11px) rotate(0deg); }
+  35%  { transform: translateY(36px) rotate(-2.5deg); }
+  65%  { transform: translateY(26px) rotate(1.2deg); }
+  100% { transform: translateY(30px) rotate(0deg); }
+}
+
+.print-actions {
+  margin-top: 8px;
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition: opacity 0.4s ease, transform 0.4s ease;
+}
+
+.print-actions.show {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .printer.printing { animation: none; }
+  .strip-print { animation: none; transform: translateY(11px); }
+  .strip-print.dropped { animation: none; transform: translateY(30px); }
+}
+
 @media (max-width: 640px) {
   .app-shell { padding: 14px 12px 40px; }
 

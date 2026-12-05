@@ -8,6 +8,7 @@ import { composeStrip, BG_PRESETS, BG_COLORS } from "../lib/strip.js";
 const ROUNDS = 4;
 const COUNTDOWN_SECONDS = 3;
 const MIN_JOINING_MS = 6000;
+const PRINT_MS = 4200;
 
 export default function Room() {
   const { roomId } = useParams();
@@ -20,6 +21,7 @@ export default function Room() {
   const [notFound, setNotFound] = useState(false);
   const [myName, setMyName] = useState("");
   const [finalStrip, setFinalStrip] = useState(null);
+  const [printed, setPrinted] = useState(false);
 
   const [countdown, setCountdown] = useState(null);
   const [capturing, setCapturing] = useState(false);
@@ -201,8 +203,20 @@ export default function Room() {
   }
 
   useEffect(() => {
-    if (room?.phase === "done") buildFinalStrip();
+    if (room?.phase === "done") {
+      buildFinalStrip();
+    } else {
+      setFinalStrip(null);
+      setPrinted(false);
+      finalBlobRef.current = null;
+    }
   }, [room?.phase]);
+
+  useEffect(() => {
+    if (!finalStrip) return;
+    const t = setTimeout(() => setPrinted(true), PRINT_MS + 1000);
+    return () => clearTimeout(t);
+  }, [finalStrip]);
 
   function saveName() {
     updateDoc(roomRef, { [`names.${myRole}`]: myName }).catch(() => {});
@@ -227,6 +241,7 @@ export default function Room() {
 
   function retakeStrip() {
     setFinalStrip(null);
+    setPrinted(false);
     finalBlobRef.current = null;
     goToCapture();
   }
@@ -522,26 +537,62 @@ export default function Room() {
       {room.phase === "done" && (
         <div className="hero">
           <h1>
-            All done! <span className="accent">Looking good.</span>
+            {printed ? (
+              <>
+                All done! <span className="accent">Looking good.</span>
+              </>
+            ) : (
+              <>
+                Printing your <span className="accent">strip...</span>
+              </>
+            )}
           </h1>
-          <p>Download your strip.</p>
-          <div className="center-col mt">
-            {finalStrip && <img src={finalStrip} className="strip-preview" />}
-            <div className="row download-row">
-              <button className="btn download-btn" onClick={downloadStrip}>
-                <i className="fi fi-sr-down-to-line" /> Download
-              </button>
-              {myRole === "p1" && (
-                <button className="btn download-btn" onClick={retakeStrip}>
-                  <i class="fi fi-br-rotate-right"></i> Retake
-                </button>
+          <p>{printed ? "Download your strip." : "Hang tight, it's coming out."}</p>
+
+          <div className="printer-stage mt">
+            <div className={`printer ${printed ? "" : "printing"}`}>
+              <div className="printer-top">
+                <span className="printer-brand">Snaplet</span>
+                <span className="printer-status">
+                  <span className={`printer-light ${printed ? "ready" : ""}`} />
+                  {printed ? "Ready" : "Printing..."}
+                </span>
+              </div>
+              <div className="printer-lip">
+                <div className="printer-slot" />
+              </div>
+            </div>
+
+            <div className={`strip-viewport ${printed ? "printed" : ""}`}>
+              {finalStrip && (
+                <img
+                  src={finalStrip}
+                  alt="Your photo strip"
+                  className={`strip-print ${printed ? "dropped" : ""}`}
+                  onAnimationEnd={(e) => {
+                    if (e.animationName === "feedOut") setPrinted(true);
+                  }}
+                />
               )}
             </div>
-            {myRole === "p2" && (
-              <p className="muted" style={{ margin: 0 }}>
-                Not happy with it? {room.names?.p1 || "Your partner"} can retake the whole strip.
-              </p>
-            )}
+
+            <div className={`print-actions ${printed ? "show" : ""}`}>
+              <div className="row download-row">
+                <button className="btn download-btn" onClick={downloadStrip}>
+                  <i className="fi fi-sr-down-to-line" /> Download
+                </button>
+                {myRole === "p1" && (
+                  <button className="btn download-btn" onClick={retakeStrip}>
+                    <i className="fi fi-sr-rotate-right" /> Retake
+                  </button>
+                )}
+              </div>
+              {myRole === "p2" && (
+                <p className="muted" style={{ margin: "12px 0 0" }}>
+                  Not happy with it? {room.names?.p1 || "Your partner"} can retake the whole strip.
+                </p>
+              )}
+            </div>
           </div>
         </div>
       )}
