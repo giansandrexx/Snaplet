@@ -37,6 +37,7 @@ export default function Room() {
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
   const nameInitRef = useRef(false);
+  const finalBlobRef = useRef(null);
   const roomRef = doc(db, "rooms", roomId);
 
   useEffect(() => {
@@ -195,6 +196,7 @@ export default function Room() {
       background: room.background,
       dateLabel: new Date().toLocaleDateString("en-GB"),
     });
+    finalBlobRef.current = await (await fetch(dataUrl)).blob();
     setFinalStrip(dataUrl);
   }
 
@@ -225,15 +227,34 @@ export default function Room() {
 
   function retakeStrip() {
     setFinalStrip(null);
+    finalBlobRef.current = null;
     goToCapture();
   }
 
-  function downloadStrip() {
-    if (!finalStrip) return;
+  async function downloadStrip() {
+    if (!finalStrip || !finalBlobRef.current) return;
+    const blob = finalBlobRef.current;
+    const fileName = `snaplet-${roomId}.jpg`;
+    const file = new File([blob], fileName, { type: "image/jpeg" });
+
+    const isTouch = window.matchMedia("(pointer: coarse)").matches;
+    if (isTouch && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: "Snaplet" });
+        return;
+      } catch (err) {
+        if (err.name === "AbortError") return;
+      }
+    }
+
+    const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = finalStrip;
-    a.download = `ldr-photobooth-${roomId}.jpg`;
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
     a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   function handleBack() {

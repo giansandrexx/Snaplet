@@ -78,10 +78,6 @@ export async function composeStrip({
     const x1 = pad;
     const x2 = pad + colW + gapX;
 
-    ctx.save();
-    ctx.strokeStyle = isDark ? "#444" : "#15151a";
-    ctx.lineWidth = 2;
-
     if (p1[r]) {
       const img = await loadImage(p1[r]);
       ctx.save();
@@ -91,7 +87,6 @@ export async function composeStrip({
       drawCover(ctx, img, x1, y, colW, rowH);
       ctx.restore();
     }
-    ctx.strokeRect(x1, y, colW, rowH);
 
     if (p2[r]) {
       const img = await loadImage(p2[r]);
@@ -102,8 +97,6 @@ export async function composeStrip({
       drawCover(ctx, img, x2, y, colW, rowH);
       ctx.restore();
     }
-    ctx.strokeRect(x2, y, colW, rowH);
-    ctx.restore();
   }
 
   ctx.fillStyle = isDark ? "#fff" : "#15151a";
