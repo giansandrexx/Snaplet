@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { doc, onSnapshot, updateDoc, arrayUnion } from "firebase/firestore";
+import {
+  doc,
+  onSnapshot,
+  updateDoc,
+  setDoc,
+  arrayUnion,
+  serverTimestamp,
+} from "firebase/firestore";
 import { db } from "../firebase.js";
 import StepHeader from "../components/StepHeader.jsx";
 import { composeStrip, BG_PRESETS, BG_COLORS } from "../lib/strip.js";
@@ -10,11 +17,14 @@ const ROUNDS = 4;
 const COUNTDOWN_SECONDS = 3;
 const MIN_JOINING_MS = 6000;
 const PRINT_MS = 4200;
+const HEARTBEAT_MS = 5000;
+const DISCONNECT_MS = 20000;
 
 export default function Room() {
   const { roomId } = useParams();
   const navigate = useNavigate();
-  const [copied, setCopied] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const [otherOnline, setOtherOnline] = useState(true);
   const [myRole, setMyRole] = useState(() => localStorage.getItem(`ldr-pb-role-${roomId}`));
   const otherRole = myRole === "p1" ? "p2" : "p1";
 
@@ -41,7 +51,13 @@ export default function Room() {
   const streamRef = useRef(null);
   const nameInitRef = useRef(false);
   const finalBlobRef = useRef(null);
+  const leavingRef = useRef(false);
+  const noticeTimerRef = useRef(null);
+  const otherSeenRef = useRef({ value: null, at: 0 });
+  const otherEverHereRef = useRef(false);
+  const prevLeftRef = useRef(false);
   const roomRef = doc(db, "rooms", roomId);
+  const presenceRef = doc(db, "rooms", roomId, "presence", "status");
 
   useEffect(() => {
     if (myRole) return;
@@ -53,6 +69,10 @@ export default function Room() {
         return;
       }
       const data = snap.data();
+      if (data.closed) {
+        setNotFound(true);
+        return;
+      }
       if (!data.joined?.p2) {
         await updateDoc(roomRef, { "joined.p2": true });
       }
@@ -86,6 +106,97 @@ export default function Room() {
     nameInitRef.current = true;
     setMyName(room.names?.[myRole] || "");
   }, [room]);
+
+  function showNotice(text, icon = "fi-sr-check-circle", ms = 2200, warn = false) {
+    clearTimeout(noticeTimerRef.current);
+    setNotice({ text, icon, warn });
+    noticeTimerRef.current = setTimeout(() => setNotice(null), ms);
+  }
+
+  const hasRoom = !!room;
+
+  useEffect(() => {
+    if (!myRole || !hasRoom || notFound) return;
+    const beat = () =>
+      setDoc(presenceRef, { [myRole]: serverTimestamp() }, { merge: true }).catch(() => {});
+    beat();
+    const iv = setInterval(beat, HEARTBEAT_MS);
+    const onVis = () => {
+      if (document.visibilityState === "visible") beat();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearInterval(iv);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [myRole, hasRoom, notFound, roomId]);
+
+  useEffect(() => {
+    if (!myRole) return;
+    const unsub = onSnapshot(
+      presenceRef,
+      (snap) => {
+        const ms = snap.data()?.[otherRole]?.toMillis?.();
+        if (ms == null) return;
+        if (ms !== otherSeenRef.current.value) {
+          otherSeenRef.current = { value: ms, at: Date.now() };
+        }
+      },
+      () => {}
+    );
+    return unsub;
+  }, [myRole, roomId]);
+
+  useEffect(() => {
+    if (!myRole || !hasRoom) return;
+    const iv = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      const seen = otherSeenRef.current;
+      if (seen.value == null) return;
+      setOtherOnline(Date.now() - seen.at <= DISCONNECT_MS);
+    }, 2000);
+    const onVis = () => {
+      if (document.visibilityState === "visible") otherSeenRef.current.at = Date.now();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearInterval(iv);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [myRole, hasRoom]);
+
+  useEffect(() => {
+    if (!room || !myRole || leavingRef.current) return;
+    if (room.joined?.[otherRole]) otherEverHereRef.current = true;
+
+    if (myRole === "p1" && room.closed) {
+      setNotFound(true);
+      return;
+    }
+
+    const explicitLeft = otherEverHereRef.current && room.joined?.[otherRole] === false;
+    const left = explicitLeft || !otherOnline || (myRole === "p2" && !!room.closed);
+
+    if (left && !prevLeftRef.current) {
+      prevLeftRef.current = true;
+      if (myRole === "p1") {
+        showNotice(`${room.names?.p2 || "Partner"} disconnected`, "fi-sr-info", 3500, true);
+      } else {
+        leavingRef.current = true;
+        showNotice("The host left the room", "fi-sr-info", 2200, true);
+        if (!room.closed) updateDoc(roomRef, { closed: true }).catch(() => {});
+        setTimeout(() => navigate("/", { replace: true }), 2200);
+      }
+    } else if (!left) {
+      prevLeftRef.current = false;
+    }
+  }, [room?.joined?.p1, room?.joined?.p2, room?.closed, otherOnline, myRole]);
+
+  useEffect(() => {
+    const onPop = () => leaveRoom();
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [myRole]);
 
   const p1Shots = room?.shots?.p1?.length || 0;
   const p2Shots = room?.shots?.p2?.length || 0;
@@ -224,9 +335,8 @@ export default function Room() {
   }
 
   function copyLink() {
-    navigator.clipboard.writeText(window.location.href);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2200);
+    navigator.clipboard?.writeText(window.location.href);
+    showNotice("Link copied!");
   }
 
   function goToStyle() {
@@ -273,10 +383,17 @@ export default function Room() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  function leaveRoom() {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    if (!myRole) return;
+    const patch = { [`joined.${myRole}`]: false };
+    if (myRole === "p1") patch.closed = true;
+    updateDoc(roomRef, patch).catch(() => {});
+  }
+
   function handleBack() {
-    if (myRole) {
-      updateDoc(roomRef, { [`joined.${myRole}`]: false }).catch(() => {});
-    }
+    leaveRoom();
     navigate("/");
   }
 
@@ -528,10 +645,10 @@ export default function Room() {
         </div>
       )}
 
-      {copied && (
-        <div className="snackbar">
-          <i className="fi fi-sr-check-circle" />
-          <span>Link copied!</span>
+      {notice && (
+        <div className={`snackbar ${notice.warn ? "warn" : ""}`}>
+          <i className={`fi ${notice.icon}`} />
+          <span>{notice.text}</span>
         </div>
       )}
 

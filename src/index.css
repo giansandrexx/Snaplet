@@ -704,6 +704,8 @@ body {
   font-size: 16px;
 }
 
+.snackbar.warn i { color: var(--pink); }
+
 .snap-btn i { font-size: 20px; }
 
 .printer-logo {
