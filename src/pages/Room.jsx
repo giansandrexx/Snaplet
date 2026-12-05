@@ -11,14 +11,13 @@ import {
 import { db } from "../firebase.js";
 import StepHeader from "../components/StepHeader.jsx";
 import { composeStrip, BG_PRESETS, BG_COLORS } from "../lib/strip.js";
-import logo from "../assets/snaplet.png";
 
 const ROUNDS = 4;
 const COUNTDOWN_SECONDS = 3;
 const MIN_JOINING_MS = 6000;
 const PRINT_MS = 4200;
-const HEARTBEAT_MS = 5000;
-const DISCONNECT_MS = 20000;
+const HEARTBEAT_MS = 5000; // "I'm still here" ping
+const DISCONNECT_MS = 20000; // no ping for this long = disconnected (refresh is safe)
 
 export default function Room() {
   const { roomId } = useParams();
@@ -107,12 +106,14 @@ export default function Room() {
     setMyName(room.names?.[myRole] || "");
   }, [room]);
 
+  // ---------- notifications (snackbar) ----------
   function showNotice(text, icon = "fi-sr-check-circle", ms = 2200, warn = false) {
     clearTimeout(noticeTimerRef.current);
     setNotice({ text, icon, warn });
     noticeTimerRef.current = setTimeout(() => setNotice(null), ms);
   }
 
+  // ---------- presence: heartbeat (separate tiny doc, so it stays cheap) ----------
   const hasRoom = !!room;
 
   useEffect(() => {
@@ -131,6 +132,7 @@ export default function Room() {
     };
   }, [myRole, hasRoom, notFound, roomId]);
 
+  // watch the other person's heartbeat
   useEffect(() => {
     if (!myRole) return;
     const unsub = onSnapshot(
@@ -152,7 +154,7 @@ export default function Room() {
     const iv = setInterval(() => {
       if (document.visibilityState !== "visible") return;
       const seen = otherSeenRef.current;
-      if (seen.value == null) return;
+      if (seen.value == null) return; // never seen them, can't judge
       setOtherOnline(Date.now() - seen.at <= DISCONNECT_MS);
     }, 2000);
     const onVis = () => {
@@ -165,10 +167,12 @@ export default function Room() {
     };
   }, [myRole, hasRoom]);
 
+  // ---------- react when the other person leaves ----------
   useEffect(() => {
     if (!room || !myRole || leavingRef.current) return;
     if (room.joined?.[otherRole]) otherEverHereRef.current = true;
 
+    // host re-opened a room that was already closed
     if (myRole === "p1" && room.closed) {
       setNotFound(true);
       return;
@@ -192,6 +196,7 @@ export default function Room() {
     }
   }, [room?.joined?.p1, room?.joined?.p2, room?.closed, otherOnline, myRole]);
 
+  // browser back button / phone back gesture = leave the room
   useEffect(() => {
     const onPop = () => leaveRoom();
     window.addEventListener("popstate", onPop);
@@ -388,7 +393,7 @@ export default function Room() {
     leavingRef.current = true;
     if (!myRole) return;
     const patch = { [`joined.${myRole}`]: false };
-    if (myRole === "p1") patch.closed = true;
+    if (myRole === "p1") patch.closed = true; // host leaving closes the room
     updateDoc(roomRef, patch).catch(() => {});
   }
 
@@ -671,7 +676,7 @@ export default function Room() {
             <div className={`printer ${printed ? "" : "printing"}`}>
               <div className="printer-top">
                 <span className="printer-brand">Snaplet</span>
-                <img src={logo} alt="Snaplet" className="printer-logo" />
+                <img src="/snaplet.png" alt="Snaplet" className="printer-logo" />
               </div>
               <div className="printer-lip">
                 <div className="printer-slot" />
