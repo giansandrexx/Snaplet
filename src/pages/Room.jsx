@@ -50,6 +50,7 @@ export default function Room() {
   const streamRef = useRef(null);
   const nameInitRef = useRef(false);
   const finalBlobRef = useRef(null);
+  const finalUrlRef = useRef(null);
   const leavingRef = useRef(false);
   const noticeTimerRef = useRef(null);
   const otherSeenRef = useRef({ value: null, at: 0 });
@@ -106,14 +107,12 @@ export default function Room() {
     setMyName(room.names?.[myRole] || "");
   }, [room]);
 
-  // ---------- notifications (snackbar) ----------
   function showNotice(text, icon = "fi-sr-check-circle", ms = 2200, warn = false) {
     clearTimeout(noticeTimerRef.current);
     setNotice({ text, icon, warn });
     noticeTimerRef.current = setTimeout(() => setNotice(null), ms);
   }
 
-  // ---------- presence: heartbeat (separate tiny doc, so it stays cheap) ----------
   const hasRoom = !!room;
 
   useEffect(() => {
@@ -132,7 +131,6 @@ export default function Room() {
     };
   }, [myRole, hasRoom, notFound, roomId]);
 
-  // watch the other person's heartbeat
   useEffect(() => {
     if (!myRole) return;
     const unsub = onSnapshot(
@@ -154,7 +152,7 @@ export default function Room() {
     const iv = setInterval(() => {
       if (document.visibilityState !== "visible") return;
       const seen = otherSeenRef.current;
-      if (seen.value == null) return; // never seen them, can't judge
+      if (seen.value == null) return;
       setOtherOnline(Date.now() - seen.at <= DISCONNECT_MS);
     }, 2000);
     const onVis = () => {
@@ -167,12 +165,10 @@ export default function Room() {
     };
   }, [myRole, hasRoom]);
 
-  // ---------- react when the other person leaves ----------
   useEffect(() => {
     if (!room || !myRole || leavingRef.current) return;
     if (room.joined?.[otherRole]) otherEverHereRef.current = true;
 
-    // host re-opened a room that was already closed
     if (myRole === "p1" && room.closed) {
       setNotFound(true);
       return;
@@ -196,7 +192,6 @@ export default function Room() {
     }
   }, [room?.joined?.p1, room?.joined?.p2, room?.closed, otherOnline, myRole]);
 
-  // browser back button / phone back gesture = leave the room
   useEffect(() => {
     const onPop = () => leaveRoom();
     window.addEventListener("popstate", onPop);
@@ -315,8 +310,19 @@ export default function Room() {
       background: room.background,
       dateLabel: new Date().toLocaleDateString("en-GB"),
     });
-    finalBlobRef.current = await (await fetch(dataUrl)).blob();
-    setFinalStrip(dataUrl);
+    const blob = await (await fetch(dataUrl)).blob();
+    finalBlobRef.current = blob;
+
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+    } catch {}
+
+    if (finalUrlRef.current) URL.revokeObjectURL(finalUrlRef.current);
+    finalUrlRef.current = url;
+    setFinalStrip(url);
   }
 
   useEffect(() => {
@@ -326,6 +332,10 @@ export default function Room() {
       setFinalStrip(null);
       setPrinted(false);
       finalBlobRef.current = null;
+      if (finalUrlRef.current) {
+        URL.revokeObjectURL(finalUrlRef.current);
+        finalUrlRef.current = null;
+      }
     }
   }, [room?.phase]);
 
@@ -393,7 +403,7 @@ export default function Room() {
     leavingRef.current = true;
     if (!myRole) return;
     const patch = { [`joined.${myRole}`]: false };
-    if (myRole === "p1") patch.closed = true; // host leaving closes the room
+    if (myRole === "p1") patch.closed = true;
     updateDoc(roomRef, patch).catch(() => {});
   }
 

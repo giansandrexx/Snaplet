@@ -662,7 +662,8 @@ body {
   transform: translateY(-100%);
   border-radius: 4px;
   box-shadow: 0 8px 18px rgba(0, 0, 0, 0.2);
-  animation: feedOut 4.2s steps(18, end) forwards;
+  will-change: transform;
+  animation: feedOut 4.2s linear forwards;
 }
 
 .strip-print.dropped {
